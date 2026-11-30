@@ -1,85 +1,202 @@
-# Jetson ERP: 24 ảnh phối cảnh thành 1 ảnh 360° (ERP)
+# Jetson ERP: 24 perspective photos to one 360° panorama
 
-Đầu vào: 24 ảnh 864×648 (không biết thứ tự, góc, FOV).
-Đầu ra: 1 ảnh ERP 2048×1024 PNG, đúng chiều ngang (nghiêng ≥ 5° là 0 điểm).
-Chạy trên Jetson Orin Nano Super 8GB, tối đa 300 giây mỗi bộ (quá là 0 điểm).
-Điểm = 0,8 × chất lượng (PSNR 50 + LPIPS 50) + tốc độ (20).
+- **Input:** 24 photos of 864×648 pixels, unordered, with unknown angles and unknown field of view (all 24 share one
+  horizontal FOV between 72° and 77°).
+- **Output:** one 2048×1024 equirectangular (ERP) PNG, 8-bit RGB, level. A tilt of 5° or more scores 0, and so does a
+  wrong image size.
+- **Target:** Jetson Orin Nano Super 8 GB, at most 300 seconds per set (a slower run scores 0).
+- **Score:** 0.8 × quality (PSNR 50 + LPIPS 50) + speed (up to 20).
 
-## Sơ đồ thư mục và người phụ trách
-
-```
-run.py              A   điểm vào, nối 3 module, bắt lỗi, luôn xuất PNG hợp lệ
-schema.py           A   kiểm tra định dạng 3 file JSON giữa các module
-register/           B   tìm điểm khớp, gán ảnh vào ô của mẫu chụp
-  features.py           trích đặc trưng
-  match.py              khớp cặp ảnh
-  slots.py              gán 24 ảnh vào 24 ô của mẫu chụp
-  textureless.py        xử lý ảnh trơn (tường, trần trắng)
-solve/              A   tính pose
-  relative_rot.py       phép quay giữa 2 ảnh từ điểm khớp
-  fov.py                ước lượng FOV chung
-  bundle.py             tối ưu toàn cục
-  level.py              cân bằng ngang
-render/             C   dựng ảnh ERP
-  vignette.py           bù vignetting
-  gain.py               cân độ sáng và màu giữa các ảnh
-  warp.py               chiếu 1 ảnh lên ERP
-  blend.py              hòa trộn các lớp
-  inpaint.py            lấp chỗ trống
-tools/              D   đo đạc
-  bench.py              đo thời gian từng khâu
-  pose_diff.py          so poses.json với pose thật
-  gen_sets.py           tạo thêm bộ train từ ERP công khai
-  oracle_render.py      dựng ảnh bằng pose thật (để C kiểm thử một mình)
-  results.md            bảng điểm theo phiên bản
-common.py, make_set.py, score.py, run_eval.py   có sẵn của ban tổ chức, KHÔNG SỬA
-```
-
-Luồng dữ liệu (chi tiết định dạng trong `docs/INTERFACES.md`):
+## Pipeline
 
 ```
-ảnh -> register/ -> matches.json + slots.json -> solve/ -> poses.json -> render/ -> result.png
+images -> register/ -> matches.json + slots.json -> solve/ -> poses.json -> render/ -> result.png
 ```
 
-## Cài đặt
+| Stage | What it does |
+|---|---|
+| `register/` | Extracts SuperPoint and RootSIFT features, matches image pairs (LightGlue, rotation-only RANSAC), ignores matches next to large dark regions on the image border, retries low-texture images, and assigns the 24 images to the 24 slots of the capture plan. |
+| `solve/` | Estimates the shared FOV, runs bundle adjustment on the rotations (pairs that contradict the capture plan are rejected), places images without any matched pair by comparing brightness with their neighbours, and levels the panorama. |
+| `render/` | Removes vignetting, balances exposure and colour, warps each image to ERP, blends the layers and fills holes. |
+
+`run.py` calls the three stages with a total budget of 240 seconds. Register may use about half of it. If a stage
+fails, `run.py` still writes a valid (grey) PNG.
+
+## Repository layout
+
+```
+run.py              entry point
+schema.py           validates the three JSON files passed between stages
+register/           feature matching and slot assignment
+  engine/             matchers, rotation RANSAC, pairing, rescue of isolated images
+  weights/            model weights (not in git, see register/weights/README.md)
+solve/              relative rotation, FOV, bundle adjustment, placement, levelling
+render/             vignette, gain, warp, blend, inpaint
+tools/              development and evaluation scripts
+common.py, make_set.py, score.py, run_eval.py
+                    provided by the organizers, do not modify
+sets/               competition sample sets
+panos/              source panoramas (t*: competition, s*: Structured3D)
+sets_s3d/           additional sets generated from Structured3D panoramas
+```
+
+## Setup
+
+Python 3.10 or newer.
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Dữ liệu cuộc thi (`sets/`, `panos/`) là dữ liệu riêng của ban tổ chức, chỉ dùng cho cuộc thi và
-không được công bố ra ngoài. Vì vậy chúng nằm trong `.gitignore`: giải nén file zip của ban tổ chức
-rồi chép thư mục `sets/` và `panos/` vào gốc repo trên máy mình, không đẩy lên git.
-
-## Chạy
+`lightglue` is installed from GitHub, so this step needs a network connection. Then fetch the two model weight files
+(see [register/weights/README.md](register/weights/README.md)):
 
 ```bash
-# một bộ
+python -m register.fetch_weights
+```
+
+### Jetson
+
+Use a mamba (Miniforge) environment, here called `erp`, and install the GPU build of PyTorch first:
+
+```bash
+mamba create -n erp python=3.12 -y
+```
+
+```bash
+mamba run -n erp pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+```
+
+Install the remaining packages without letting pip replace `torch` or a conda-installed OpenCV:
+
+```bash
+grep -v -i -E '^(torch|opencv)' requirements.txt > /tmp/req_clean.txt && mamba run -n erp pip install -r /tmp/req_clean.txt
+```
+
+If OpenCV is not in the environment yet, install `opencv-python` at the version listed in `requirements.txt`.
+
+PyTorch may warn that the Orin GPU (compute capability 8.7) is unsupported. This is only a warning. A real failure
+shows `no kernel image is available`.
+
+## Run
+
+One set (one folder of 24 images in, one PNG out):
+
+```bash
 python run.py --images sets/t01/public/images --out runs/dev/t01.png
-
-# cả 10 bộ, có đo thời gian và chấm điểm
-python run_eval.py --sets sets --out runs/dev \
-    --cmd "python run.py --images {images} --out {out}" --score
 ```
 
-Hiện tại các module còn là khung rỗng: `run.py` chạy được nhưng sẽ xuất ảnh xám vì chưa có ai viết
-phần của mình. Mỗi file có chú thích ở đầu nói rõ người nào làm gì, vào ra là gì, khi nào gọi là xong.
+Options: `--work` sets the folder for intermediate files (default `work/<parent folder of images>`, so pass it when you
+want to keep results of several sets apart) and `--budget` sets the time budget in seconds.
 
-Kiểm thử quy ước toạ độ và phần dựng ảnh khi chưa có pose thật từ A và B:
+Several sets in a row, with timing and scoring:
 
 ```bash
-python tools/oracle_render.py --set sets/t01 --out runs/oracle/t01.png
+python run_eval.py --sets sets --out runs/dev --cmd "python run.py --images {images} --out {out}" --score
 ```
 
-## Quy tắc làm việc nhóm
+Add `--only t01 t02` to run selected sets. `run_eval.py` stops a set after 300 seconds. While it runs it also kills new
+processes of the same user between sets, so use `tail` without `-f` to watch its log.
 
-1. `main` luôn chạy được và không bao giờ làm hỏng điểm. Mỗi người làm trên nhánh riêng
-   (`a/...`, `b/...`, `c/...`, `d/...`) rồi gửi pull request nhỏ vào `main`.
-2. Chỉ sửa thư mục của mình. Cần đổi file của người khác thì nhắn người đó.
-3. Các module chỉ nói chuyện với nhau qua 3 file JSON (`docs/INTERFACES.md`). Muốn đổi định dạng thì
-   báo A để cập nhật `schema.py` và thông báo cho cả nhóm.
-4. Trước khi merge: chạy `run_eval.py` trên 10 bộ, ghi điểm vào `tools/results.md`. Không merge nếu điểm
-   trung bình giảm hoặc có bộ lỗi, timeout hay nghiêng.
-5. Mọi stage phải kiểm tra `time.time() < deadline` và có phương án dự phòng. `run.py` tự cắt ở
-   khoảng 240 giây.
-6. Không commit ảnh kết quả, `runs/`, `work/`, hay model nặng. Chúng đã nằm trong `.gitignore`.
+Total score, including the speed part, from a finished evaluation. `--best` is the assumed time of the fastest team:
+
+```bash
+python tools/total_score.py runs/dev/summary.json --best 60 100
+```
+
+## Submission
+
+Send the environment name (`erp`) and this command. It is run from the folder that contains the repository:
+
+```bash
+mamba run -n erp python OnDeviceAI/run.py --images {images} --out {out}
+```
+
+There is no internet during grading: both weight files must already be in
+`OnDeviceAI/register/weights/checkpoints/`.
+
+## Tests
+
+```bash
+python -m unittest discover -s register/tests
+```
+
+```bash
+python -m unittest discover -s solve/tests
+```
+
+## Tools
+
+| Script | Purpose |
+|---|---|
+| `tools/total_score.py` | quality plus speed score from `summary.json` |
+| `tools/oracle_render.py` | render a set with its true poses, to measure the render stage alone |
+| `tools/pose_diff.py` | compare `poses.json` with the true poses |
+| `tools/gen_sets.py` | create extra test sets from public ERP panoramas |
+| `tools/run_register_all.py` | measure the register stage over many sets |
+| `tools/run_solve_all.py` | measure the solve stage from saved register output |
+| `tools/bench.py` | stage timer used by `run.py` |
+
+Measured results are in [tools/results.md](tools/results.md).
+
+## Interfaces between stages
+
+The stages only communicate through three JSON files in the work folder. `schema.py` validates them.
+
+Coordinates follow `common.py`: x right, y up, z forward; positive yaw turns right, positive pitch looks up, positive
+roll rotates the image counter-clockwise. `R` is camera to world, `R = Ry(yaw) @ Rx(pitch) @ Rz(roll)`. A slot is an
+index from 0 to 23 in `common.capture_plan()`.
+
+### `matches.json` (register to solve)
+
+```json
+{
+  "image_size": [864, 648],
+  "images": ["0a5e.jpg", "1380.jpg"],
+  "pairs": [
+    {"i": "0a5e.jpg", "j": "1380.jpg", "pts_i": [[10, 20]], "pts_j": [[30, 40]], "n_inliers": 57}
+  ]
+}
+```
+
+Points are inlier pixel coordinates in the original 864×648 images, and `pts_i[k]` matches `pts_j[k]`. A pair may
+also carry `rotation` and `rescued`.
+
+### `slots.json` (register to solve)
+
+```json
+{
+  "images": {
+    "0a5e.jpg": {"slot": 3, "yaw_deg": 135.0, "pitch_deg": 0.0, "confidence": 0.92, "n_matches": 120}
+  }
+}
+```
+
+All 24 images get a different slot. Slot 0 is the carefully taken forward shot. `yaw_deg` and `pitch_deg` are the
+nominal angles of the slot; the real shot may differ by up to 5°. An image that could not be matched still gets a
+predicted slot with low `confidence`.
+
+### `poses.json` (solve to render)
+
+```json
+{
+  "hfov_deg": 74.2,
+  "image_size": [864, 648],
+  "up": [0.0, 1.0, 0.0],
+  "tilt_deg_est": 0.7,
+  "images": {
+    "0a5e.jpg": {"R": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "registered": true, "source": "bundle"}
+  }
+}
+```
+
+Every image has a levelled `R`. `source` says where it came from, for example `bundle`, `slot_prior`, `photometric`
+or `oracle`. `registered: false` marks a predicted pose, which render uses with a low weight.
+
+## Contributing
+
+- Keep `main` runnable. Work on a branch and merge only after the evaluation shows no lower average score, no failure,
+  no timeout and no tilted result.
+- Every stage must respect its deadline and have a fallback.
+- Do not commit results, `runs/`, `work/` or model weights.
+- The competition data belongs to the organizers. Use it for the competition only and do not redistribute it.

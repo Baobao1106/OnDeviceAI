@@ -1,23 +1,24 @@
 __pycache__/
 *.pyc
 
-# Dữ liệu của ban tổ chức (sets/, panos/) được đưa vào git theo yêu cầu của nhóm
+# Documents and archives
 *.zip
 *.pptx
 *.xlsx
 
-# Kết quả và file tạm
+# Results and temporary files
 runs/
 work/
 *.png
-!docs/*.png
 !sets/**/*.png
 !sets_s3d/**/*.png
 !panos/*.png
+
+# Model weights
 *.pt
 *.pth
 *.onnx
 *.engine
 
-# Môi trường ảo
+# Virtual environment
 .venv/

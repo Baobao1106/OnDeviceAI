@@ -1,54 +1,56 @@
-# Bảng điểm theo phiên bản
+# Results
 
-NGƯỜI PHỤ TRÁCH: D. Sau mỗi lần merge vào `main`, thêm một dòng. Lệnh tạo số liệu:
+Add a row after each merge into `main`. Quality is the 0 to 100 score from `score.py`; it does not include the speed
+part. The total score is `0.8 × quality + speed`, where `speed = 20 · log(300 / t) / log(300 / t_fastest)`. Compute it
+with `tools/total_score.py`.
+
+To produce the numbers:
 
 ```bash
-python run_eval.py --sets sets --out runs/<tên phiên bản> \
-    --cmd "python run.py --images {images} --out {out}" --score
+python run_eval.py --sets sets --out runs/<version> --cmd "python run.py --images {images} --out {out}" --score
 ```
 
-Đọc `runs/<tên>/summary.json` (mean_quality, mean_seconds). Điểm cuối = 0,8 × chất lượng + điểm tốc độ,
-tốc độ so với đội nhanh nhất (20·log(300/t)/log(300/t_nhanh_nhất)).
+Then read `runs/<version>/summary.json` (`mean_quality`, `mean_seconds`).
 
-| Ngày | Phiên bản (commit) | Ai | Chất lượng TB | Thời gian TB (s) | Bộ tệ nhất | Ghi chú |
+## History
+
+| Date | Commit | Machine | Sets | Mean quality | Mean time (s) | Worst set |
 |---|---|---|---|---|---|---|
-| | khung rỗng (ảnh xám) | | | | | điểm gốc thấp nhất |
-| 2026-11-21 | `b/register-engine` @ 3135bfc + solve (chưa commit) + render cơ sở | A/B | 76,79 | 67,6 | t01 (69,26) | 10 bộ thật t01-t10, laptop RTX 2050; chưa đo trên Jetson; chưa tính điểm tốc độ |
+| 2026-11-21 | `3135bfc` and first solve stage | Laptop (RTX 2050) | t01 to t10 | 76.79 | 67.6 | t01 (69.26) |
+| 2026-11-27 | `42f832e` | Jetson Orin Nano | w0001 to w0010 | 96.83 | 129.8 | w0009 (92.72) |
+| 2026-11-26 | `42f832e` | Laptop (RTX 2050) | 48 sets (t, x, m, y, z) | 97.03 | | t01 (87.97) |
 
-## Điểm từng bộ, cả pipeline (2026-11-21)
+The pipeline code of `42f832e` and `ae67a98` is the same (`ae67a98` only adds `tools/total_score.py`).
 
-`b/register-engine` @ 3135bfc (register bật ưu tiên + dành 15%) + solve mới (chưa commit) + render cơ sở, hạn mặc định 240 s,
-laptop RTX 2050 (chưa phải Jetson). Mỗi bộ chạy `run.py` rồi `score.py` (cột "Điểm" là điểm chất lượng 0 đến 100).
+## Jetson, held-out sets w0001 to w0010 (`42f832e`)
 
-| Bộ | Thời gian (s) | Register | Solve | Render | PSNR (dB) | LPIPS | Nghiêng (°) | Điểm |
-|---|---|---|---|---|---|---|---|---|
-| t01 | 77,3 | 67,6 | 0,7 | 8,0 | 25,10 | 0,0599 | 0,34 | 69,26 |
-| t02 | 57,0 | 46,9 | 1,4 | 7,8 | 25,55 | 0,0473 | 0,78 | 71,64 |
-| t03 | 65,3 | 54,8 | 1,8 | 7,9 | 26,78 | 0,0345 | 0,55 | 76,01 |
-| t04 | 57,7 | 47,5 | 1,4 | 7,9 | 25,71 | 0,0397 | 0,38 | 72,79 |
-| t05 | 61,5 | 51,1 | 1,7 | 7,8 | 28,39 | 0,0290 | 0,69 | 80,56 |
-| t06 | 79,1 | 68,4 | 1,8 | 8,0 | 27,97 | 0,0393 | 0,39 | 78,49 |
-| t07 | 70,4 | 59,7 | 1,9 | 7,9 | 27,94 | 0,0272 | 0,83 | 79,64 |
-| t08 | 65,3 | 54,7 | 1,8 | 7,8 | 29,29 | 0,0274 | 1,12 | 82,98 |
-| t09 | 69,1 | 58,9 | 0,9 | 8,3 | 28,82 | 0,0333 | 0,37 | 81,23 |
-| t10 | 73,4 | 63,6 | 1,0 | 7,8 | 26,40 | 0,0316 | 0,96 | 75,34 |
-| **TB** | **67,6** | | | | **27,19** | **0,0369** | max 1,12 | **76,79** |
+| Set | Time (s) | PSNR (dB) | LPIPS | Tilt (°) | Quality |
+|---|---|---|---|---|---|
+| w0001 | 124.7 | 38.29 | 0.0293 | 1.36 | 97.07 |
+| w0002 | 140.8 | 36.56 | 0.0186 | 0.50 | 98.14 |
+| w0003 | 150.5 | 35.69 | 0.0179 | 1.11 | 98.21 |
+| w0004 | 141.4 | 38.15 | 0.0155 | 1.26 | 98.45 |
+| w0005 | 137.6 | 36.24 | 0.0300 | 0.86 | 97.00 |
+| w0006 | 104.9 | 35.60 | 0.0289 | 0.25 | 97.11 |
+| w0007 | 112.0 | 35.95 | 0.0248 | 0.51 | 97.52 |
+| w0008 | 112.2 | 43.28 | 0.0218 | 1.49 | 97.82 |
+| w0009 | 135.6 | 32.81 | 0.0181 | 0.36 | 92.72 |
+| w0010 | 137.9 | 33.88 | 0.0291 | 0.60 | 94.28 |
+| **Mean** | **129.8** | | | | **96.83** |
 
-Bộ thấp nhất `t01`: ảnh ở cực chỉ có một cặp yếu nên solve quay sai hướng (lệch 178° quanh trục đứng). Chạy render bằng pose thật
-(`tools/oracle_render.py`, chấm bằng `score.py`) cho `t01` được 75,04 và `t04` được 73,42, tức trần của render cơ sở khoảng 73 đến 75.
+## Jetson, submission command (`ae67a98`)
 
-## Trần điểm của stage render (pose thật)
+Run from the team folder with network access blocked through proxy variables, on set t01: 156.5 s wall time,
+2048×1024 output, tilt 0.31°, quality 87.82.
 
-Chạy `python tools/oracle_render.py --set sets/tXX --out runs/oracle/tXX.png`.
+## Sample sets t01 to t10 on the laptop (`42f832e`)
 
-| Bộ | PSNR nhanh (dB) | Ghi chú |
-|---|---|---|
-| t01 | | |
+| Set | Quality | Set | Quality |
+|---|---|---|---|
+| t01 | 87.97 | t06 | 97.79 |
+| t02 | 97.74 | t07 | 93.04 |
+| t03 | 97.93 | t08 | 98.49 |
+| t04 | 97.68 | t09 | 97.87 |
+| t05 | 98.21 | t10 | 97.99 |
 
-## Sai số pose so với pose thật
-
-Chạy `python tools/pose_diff.py --poses work/tXX/poses.json --truth sets/tXX/hidden/true_poses.json`.
-
-| Bộ | FOV lệch (°) | Pose TB (°) | Pose max (°) | Số ảnh gán đúng ô |
-|---|---|---|---|---|
-| t01 | | | | |
+Mean 96.47. t01 is the weakest set; the cause has not been identified.
