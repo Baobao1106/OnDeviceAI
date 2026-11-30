@@ -17,8 +17,8 @@ Then read `runs/<version>/summary.json` (`mean_quality`, `mean_seconds`).
 | Date | Commit | Machine | Sets | Mean quality | Mean time (s) | Worst set |
 |---|---|---|---|---|---|---|
 | 2026-11-21 | `3135bfc` and first solve stage | Laptop (RTX 2050) | t01 to t10 | 76.79 | 67.6 | t01 (69.26) |
-| 2026-11-27 | `42f832e` | Jetson Orin Nano | w0001 to w0010 | 96.83 | 129.8 | w0009 (92.72) |
 | 2026-11-26 | `42f832e` | Laptop (RTX 2050) | 48 sets (t, x, m, y, z) | 97.03 | | t01 (87.97) |
+| 2026-11-27 | `42f832e` | Jetson Orin Nano | w0001 to w0010 | 96.83 | 129.8 | w0009 (92.72) |
 
 The pipeline code of `42f832e` and `ae67a98` is the same (`ae67a98` only adds `tools/total_score.py`).
 
