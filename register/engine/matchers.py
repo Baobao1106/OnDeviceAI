@@ -115,6 +115,10 @@ class SuperPointLightGlue:
 class SuperPointLightGlueRot(SuperPointLightGlue):
     name = "superpoint_lightglue_rot"
 
+    def __init__(self, device="cpu", early_stop=0, **kw):
+        super().__init__(device=device, **kw)
+        self.early_stop = int(early_stop)
+
     def extract(self, gray):
         h, w = gray.shape
         feats = []
@@ -140,6 +144,8 @@ class SuperPointLightGlueRot(SuperPointLightGlue):
             a, b, sc = super().match(fa[0]["feat"], fb[k]["feat"])
             if best is None or len(a) > len(best[0]):
                 best = (a, self._unrotate(b, k, fb[k]["w"], fb[k]["h"]).astype(np.float32), sc)
+            if k == 0 and self.early_stop and len(a) >= self.early_stop:
+                break
         return best
 
 

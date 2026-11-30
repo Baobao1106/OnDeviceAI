@@ -1,10 +1,12 @@
 import threading
 import unittest
+from unittest import mock
 
 import numpy as np
 
 import _paths  # noqa: F401
-from register.engine.pairs import PairEngine
+from register.engine.matchers import SuperPointLightGlue, SuperPointLightGlueRot
+from register.engine.pairs import PairEngine, PipelineConfig
 
 
 def engine_with(*matchers):
@@ -54,6 +56,38 @@ class TestParallelExtraction(unittest.TestCase):
         engine = engine_with(Fake("sp"), Fake("sift", error=ValueError("boom")))
         with self.assertRaises(ValueError):
             engine.extract(image())
+
+
+class TestRotationEarlyStop(unittest.TestCase):
+    def match(self, counts, early_stop):
+        tried = []
+
+        def fake(matcher, fa, fb):
+            tried.append(fb)
+            pts = np.zeros((counts[fb], 2), np.float32)
+            return pts, pts, np.zeros(counts[fb], np.float32)
+
+        matcher = SuperPointLightGlueRot.__new__(SuperPointLightGlueRot)
+        matcher.early_stop = early_stop
+        fb = [{"feat": k, "w": 864, "h": 648} for k in range(4)]
+        with mock.patch.object(SuperPointLightGlue, "match", fake):
+            best = matcher.match([{"feat": None}], fb)
+        return tried, len(best[0])
+
+    def test_stops_after_upright_rotation_when_it_matches_enough(self):
+        self.assertEqual(self.match([80, 300, 0, 0], 80), ([0], 80))
+
+    def test_tries_every_rotation_below_threshold_and_keeps_the_best(self):
+        self.assertEqual(self.match([79, 5, 120, 7], 80), ([0, 1, 2, 3], 120))
+
+    def test_only_the_upright_rotation_can_stop_the_search(self):
+        self.assertEqual(self.match([10, 200, 250, 0], 80), ([0, 1, 2, 3], 250))
+
+    def test_disabled_threshold_tries_every_rotation(self):
+        self.assertEqual(self.match([500, 1, 2, 3], 0), ([0, 1, 2, 3], 500))
+
+    def test_engine_defaults_enable_it(self):
+        self.assertEqual(PipelineConfig().sp_rot_early_stop, 80)
 
 
 if __name__ == "__main__":

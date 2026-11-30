@@ -53,6 +53,7 @@ class PipelineConfig:
     use_sift: bool = True
     sp_max_keypoints: int = 2048
     sp_clahe: bool = True
+    sp_rot_early_stop: int = 80
     min_inliers: int = 10
     ransac_px: float = 3.0
     shared_focal: bool = True
@@ -104,8 +105,8 @@ class PairEngine:
         t0 = time.perf_counter()
         self.sources = []
         if self.cfg.use_superpoint:
-            self.sources.append((build("superpoint_lightglue_rot", device, max_kp=self.cfg.sp_max_keypoints),
-                                 self.cfg.sp_clahe))
+            self.sources.append((build("superpoint_lightglue_rot", device, max_kp=self.cfg.sp_max_keypoints,
+                                       early_stop=self.cfg.sp_rot_early_stop), self.cfg.sp_clahe))
         if self.cfg.use_sift:
             self.sources.append((build("rootsift_lowc", device), False))
         if not self.sources:
