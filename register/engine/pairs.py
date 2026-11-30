@@ -3,7 +3,7 @@ import os
 import sys
 import time
 import traceback
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, replace
 
@@ -113,10 +113,17 @@ class PairEngine:
         self.load_time = time.perf_counter() - t0
 
     def extract(self, bgr):
-        return [m.extract(preprocess(bgr, True, clahe)) for m, clahe in self.sources] + [{"dark": dark_exclusion(bgr)}]
+        return self._extract_all([preprocess(bgr, True, clahe) for _, clahe in self.sources], bgr)
 
     def extract_lowtex(self, bgr):
-        return [m.extract(locnorm_gray(bgr)) for m, _ in self.sources] + [{"dark": dark_exclusion(bgr)}]
+        return self._extract_all([locnorm_gray(bgr)] * len(self.sources), bgr)
+
+    def _extract_all(self, grays, bgr):
+        (first, _), *others = self.sources
+        with ThreadPoolExecutor(max(1, len(others))) as threads:
+            futures = [threads.submit(m.extract, gray) for (m, _), gray in zip(others, grays[1:])]
+            feats = [first.extract(grays[0])] + [f.result() for f in futures]
+        return feats + [{"dark": dark_exclusion(bgr)}]
 
     def _pooled(self, fi, fj, cached=None):
         parts = [cached[s] if cached and s in cached else m.match(a, b)
