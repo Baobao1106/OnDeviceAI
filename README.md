@@ -36,8 +36,7 @@ tools/              development and evaluation scripts
 common.py, make_set.py, score.py, run_eval.py
                     provided by the organizers, do not modify
 sets/               competition sample sets
-panos/              source panoramas (t*: competition, s*: Structured3D)
-sets_s3d/           additional sets generated from Structured3D panoramas
+panos/              source panoramas of the sample sets
 ```
 
 ## Setup

@@ -15,7 +15,7 @@ def main():
     ap.add_argument("--repo", default=ROOT)
     ap.add_argument("--out", default="runs/register50.json")
     ap.add_argument("--only", nargs="*")
-    ap.add_argument("--sets", nargs="*", default=["sets", "sets_s3d"])
+    ap.add_argument("--sets", nargs="*", default=["sets"])
     ap.add_argument("--work_name", default="all50")
     ap.add_argument("--no_lowtex", action="store_true", help="baseline: switch the low-texture re-matching off")
     ap.add_argument("--no_priority", action="store_true", help="match pairs in random order instead of RootSIFT-score order (the order matters only when time runs out)")

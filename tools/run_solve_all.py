@@ -17,7 +17,7 @@ from tools.pose_diff import true_rotations  # noqa: E402
 
 
 def truth_path(name):
-    for sets in ("sets", "sets_s3d", "sets_extra"):
+    for sets in ("sets", "sets_extra"):
         p = os.path.join(ROOT, sets, name, "hidden", "true_poses.json")
         if os.path.exists(p):
             return p

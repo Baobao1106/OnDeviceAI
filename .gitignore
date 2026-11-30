@@ -11,8 +11,6 @@ runs/
 work/
 *.png
 !sets/**/*.png
-!sets_s3d/**/*.png
-!panos/*.png
 
 # Model weights
 *.pt
