@@ -85,13 +85,15 @@ class SuperPointLightGlue:
     name = "superpoint_lightglue"
 
     def __init__(self, device="cpu", max_kp=2048, detection_threshold=0.0005, nms_radius=4,
-                 filter_threshold=0.1, scale=1.0):
+                 filter_threshold=0.1, scale=1.0, depth_confidence=0.95, width_confidence=0.99):
         import torch
         from lightglue import LightGlue, SuperPoint
         self.torch, self.device, self.scale = torch, device, float(scale)
         self.sp = SuperPoint(max_num_keypoints=int(max_kp), detection_threshold=float(detection_threshold),
                              nms_radius=int(nms_radius)).eval().to(device)
-        self.lg = LightGlue(features="superpoint", filter_threshold=float(filter_threshold)).eval().to(device)
+        self.lg = LightGlue(features="superpoint", filter_threshold=float(filter_threshold),
+                            depth_confidence=float(depth_confidence),
+                            width_confidence=float(width_confidence)).eval().to(device)
 
     def extract(self, gray):
         if self.scale != 1.0:

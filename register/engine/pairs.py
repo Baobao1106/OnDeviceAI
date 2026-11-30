@@ -54,6 +54,8 @@ class PipelineConfig:
     sp_max_keypoints: int = 2048
     sp_clahe: bool = True
     sp_rot_early_stop: int = 80
+    lg_depth_confidence: float = 0.9
+    lg_width_confidence: float = 0.95
     min_inliers: int = 10
     ransac_px: float = 3.0
     shared_focal: bool = True
@@ -106,7 +108,9 @@ class PairEngine:
         self.sources = []
         if self.cfg.use_superpoint:
             self.sources.append((build("superpoint_lightglue_rot", device, max_kp=self.cfg.sp_max_keypoints,
-                                       early_stop=self.cfg.sp_rot_early_stop), self.cfg.sp_clahe))
+                                       early_stop=self.cfg.sp_rot_early_stop,
+                                       depth_confidence=self.cfg.lg_depth_confidence,
+                                       width_confidence=self.cfg.lg_width_confidence), self.cfg.sp_clahe))
         if self.cfg.use_sift:
             self.sources.append((build("rootsift_lowc", device), False))
         if not self.sources:

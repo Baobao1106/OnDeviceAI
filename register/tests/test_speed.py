@@ -90,5 +90,20 @@ class TestRotationEarlyStop(unittest.TestCase):
         self.assertEqual(PipelineConfig().sp_rot_early_stop, 80)
 
 
+class TestLightGlueStopsEarlier(unittest.TestCase):
+    def test_confidences_reach_lightglue(self):
+        with mock.patch("lightglue.SuperPoint"), mock.patch("lightglue.LightGlue") as lg:
+            SuperPointLightGlueRot(early_stop=80, depth_confidence=0.9, width_confidence=0.95)
+        self.assertEqual(lg.call_args.kwargs["depth_confidence"], 0.9)
+        self.assertEqual(lg.call_args.kwargs["width_confidence"], 0.95)
+
+    def test_engine_builds_superpoint_with_the_faster_settings(self):
+        with mock.patch("register.engine.pairs.build") as build:
+            PairEngine(PipelineConfig(device="cpu"))
+        kwargs = build.call_args_list[0].kwargs
+        self.assertEqual((kwargs["depth_confidence"], kwargs["width_confidence"], kwargs["early_stop"]),
+                         (0.9, 0.95, 80))
+
+
 if __name__ == "__main__":
     unittest.main()
